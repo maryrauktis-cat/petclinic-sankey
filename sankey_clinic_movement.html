@@ -1,0 +1,435 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Patient Movement Across Vaccination Clinics</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/d3/7.8.5/d3.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/d3-sankey/0.12.3/d3-sankey.min.js"></script>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=DM+Sans:ital,opsz,wght@0,9..40,300;0,9..40,400;0,9..40,500;0,9..40,600;0,9..40,700;1,9..40,400&family=Fraunces:ital,opsz,wght@0,9..144,300;0,9..144,500;0,9..144,700;1,9..144,400&display=swap');
+
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+
+  body {
+    background: #faf9f7;
+    color: #2c2c2c;
+    font-family: 'DM Sans', sans-serif;
+    min-height: 100vh;
+    overflow-x: hidden;
+  }
+
+  .container {
+    max-width: 1100px;
+    margin: 0 auto;
+    padding: 48px 32px 60px;
+  }
+
+  .header {
+    margin-bottom: 40px;
+  }
+
+  .header h1 {
+    font-family: 'Fraunces', serif;
+    font-size: 32px;
+    font-weight: 500;
+    color: #1a1a1a;
+    letter-spacing: -0.5px;
+    line-height: 1.2;
+    margin-bottom: 10px;
+  }
+
+  .header h1 span {
+    color: #2d7a65;
+  }
+
+  .header .subtitle {
+    font-size: 14px;
+    color: #6b7280;
+    line-height: 1.6;
+    max-width: 680px;
+  }
+
+  .chart-area {
+    position: relative;
+    background: #ffffff;
+    border: 1px solid #e5e2dd;
+    border-radius: 16px;
+    padding: 36px 24px 28px;
+    margin-bottom: 32px;
+    box-shadow: 0 2px 12px rgba(0,0,0,0.04);
+  }
+
+  .chart-area svg {
+    display: block;
+    width: 100%;
+    height: auto;
+  }
+
+  .node-label {
+    font-family: 'DM Sans', sans-serif;
+    fill: #1a1a1a;
+    font-weight: 600;
+    font-size: 13px;
+  }
+
+  .node-sublabel {
+    font-family: 'DM Sans', sans-serif;
+    fill: #8c9aab;
+    font-weight: 400;
+    font-size: 11px;
+  }
+
+  .node-count {
+    font-family: 'DM Sans', sans-serif;
+    fill: #2d7a65;
+    font-weight: 700;
+    font-size: 15px;
+  }
+
+  .link:hover {
+    cursor: pointer;
+  }
+
+  .tooltip {
+    position: absolute;
+    pointer-events: none;
+    background: #ffffff;
+    border: 1px solid #ddd8d0;
+    border-radius: 10px;
+    padding: 14px 18px;
+    font-size: 13px;
+    line-height: 1.55;
+    color: #4a4a4a;
+    box-shadow: 0 8px 30px rgba(0,0,0,0.1);
+    opacity: 0;
+    transition: opacity 0.15s ease;
+    z-index: 100;
+    max-width: 280px;
+  }
+
+  .tooltip .tt-count {
+    font-family: 'Fraunces', serif;
+    font-size: 28px;
+    font-weight: 700;
+    color: #2d7a65;
+    display: block;
+    margin-bottom: 4px;
+  }
+
+  .tooltip .tt-label {
+    font-weight: 600;
+    color: #1a1a1a;
+  }
+
+  .tooltip .tt-detail {
+    margin-top: 6px;
+    font-size: 12px;
+    color: #8c9aab;
+  }
+
+  .legend {
+    display: flex;
+    gap: 28px;
+    flex-wrap: wrap;
+    margin-bottom: 32px;
+    padding: 0 4px;
+  }
+
+  .legend-item {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 12.5px;
+    color: #6b7280;
+  }
+
+  .legend-swatch {
+    width: 14px;
+    height: 14px;
+    border-radius: 4px;
+    border: 1px solid rgba(0,0,0,0.06);
+  }
+
+  .takeaway {
+    background: #f0f7f4;
+    border-left: 3px solid #2d7a65;
+    border-radius: 0 10px 10px 0;
+    padding: 20px 24px;
+  }
+
+  .takeaway h3 {
+    font-family: 'Fraunces', serif;
+    font-size: 16px;
+    font-weight: 500;
+    color: #2d7a65;
+    margin-bottom: 8px;
+  }
+
+  .takeaway p {
+    font-size: 13.5px;
+    color: #5a6370;
+    line-height: 1.65;
+  }
+
+  .takeaway strong {
+    color: #1a1a1a;
+  }
+</style>
+</head>
+<body>
+
+<div class="container">
+  <div class="header">
+    <h1>Where Do Pets Go for <span>Boosters</span>?</h1>
+    <p class="subtitle">
+      Patient movement across 5 community vaccination clinics in Allegheny County, 
+      May–September 2025. Each ribbon connects a patient's first clinic to their next, 
+      sized by the number of patients making that transition.
+    </p>
+  </div>
+
+  <div class="chart-area">
+    <svg id="sankey"></svg>
+    <div class="tooltip" id="tooltip"></div>
+  </div>
+
+  <div class="legend" id="legend"></div>
+
+  <div class="takeaway">
+    <h3>The Consecutive-Month Pattern</h3>
+    <p>
+      Of the <strong>194 patients</strong> that visited more than one clinic, 
+      <strong>91%</strong> attended the very next monthly event — regardless of where it was held. 
+      The largest single flow was <strong>63 patients</strong> from Wilkinsburg (July 11) to 
+      Mt. Oliver (August 8). Only <strong>18 patients</strong> (9%) skipped a month or more. 
+      This suggests booster access is driven by timing, not location preference.
+    </p>
+  </div>
+</div>
+
+<script>
+(function() {
+
+  const clinics = [
+    { id: 'mckees',     name: 'McKees Rocks',  date: 'May 16',  month: 'May',  patients: 409 },
+    { id: 'sharpsburg', name: 'Sharpsburg',    date: 'Jun 13',  month: 'Jun',  patients: 342 },
+    { id: 'wilkinsburg',name: 'Wilkinsburg',   date: 'Jul 11',  month: 'Jul',  patients: 398 },
+    { id: 'mtoliver',   name: 'Mt. Oliver',    date: 'Aug 8',   month: 'Aug',  patients: 487 },
+    { id: 'millvale',   name: 'Millvale',      date: 'Sep 5',   month: 'Sep',  patients: 364 },
+  ];
+
+  const nodeColors = [
+    '#1b6b52',
+    '#2d7a65',
+    '#3e9a7f',
+    '#5ab496',
+    '#7fcdb3',
+  ];
+
+  const flows = [
+    { source: 0, target: 1, value: 25 },
+    { source: 0, target: 2, value: 4  },
+    { source: 0, target: 3, value: 2  },
+    { source: 0, target: 4, value: 1  },
+    { source: 1, target: 2, value: 34 },
+    { source: 1, target: 3, value: 4  },
+    { source: 1, target: 4, value: 4  },
+    { source: 2, target: 3, value: 64 },
+    { source: 2, target: 4, value: 3  },
+    { source: 3, target: 4, value: 55 },
+  ];
+
+  const width = 1040;
+  const height = 520;
+  const margin = { top: 40, right: 160, bottom: 30, left: 160 };
+
+  const svg = d3.select('#sankey')
+    .attr('viewBox', `0 0 ${width} ${height}`)
+    .attr('preserveAspectRatio', 'xMidYMid meet');
+
+  const nodes = clinics.map((c, i) => ({ ...c, index: i, color: nodeColors[i] }));
+  const links = flows.map(f => ({
+    source: f.source,
+    target: f.target,
+    value: f.value,
+  }));
+
+  const sankey = d3.sankey()
+    .nodeId(d => d.index)
+    .nodeWidth(22)
+    .nodePadding(40)
+    .nodeAlign(d3.sankeyJustify)
+    .extent([
+      [margin.left, margin.top],
+      [width - margin.right, height - margin.bottom]
+    ]);
+
+  const graph = sankey({
+    nodes: nodes.map(d => ({ ...d })),
+    links: links.map(d => ({ ...d })),
+  });
+
+  // Gradient defs
+  const defs = svg.append('defs');
+  graph.links.forEach((link, i) => {
+    const grad = defs.append('linearGradient')
+      .attr('id', `link-grad-${i}`)
+      .attr('gradientUnits', 'userSpaceOnUse')
+      .attr('x1', link.source.x1)
+      .attr('x2', link.target.x0);
+    grad.append('stop')
+      .attr('offset', '0%')
+      .attr('stop-color', link.source.color)
+      .attr('stop-opacity', 0.35);
+    grad.append('stop')
+      .attr('offset', '100%')
+      .attr('stop-color', link.target.color)
+      .attr('stop-opacity', 0.35);
+  });
+
+  // Tooltip
+  const tooltip = document.getElementById('tooltip');
+  const chartArea = document.querySelector('.chart-area');
+
+  function showTooltip(evt, html) {
+    tooltip.innerHTML = html;
+    tooltip.style.opacity = 1;
+    const rect = chartArea.getBoundingClientRect();
+    let x = evt.clientX - rect.left + 16;
+    let y = evt.clientY - rect.top - 20;
+    if (x + 260 > rect.width) x = x - 280;
+    if (y + 120 > rect.height) y = y - 100;
+    tooltip.style.left = x + 'px';
+    tooltip.style.top = y + 'px';
+  }
+
+  function hideTooltip() {
+    tooltip.style.opacity = 0;
+  }
+
+  // Links
+  const linkGroup = svg.append('g').attr('class', 'links');
+  linkGroup.selectAll('path')
+    .data(graph.links)
+    .join('path')
+    .attr('class', 'link')
+    .attr('d', d3.sankeyLinkHorizontal())
+    .attr('fill', 'none')
+    .attr('stroke', (d, i) => `url(#link-grad-${i})`)
+    .attr('stroke-width', d => Math.max(2, d.width))
+    .attr('opacity', 0.75)
+    .on('mouseenter', function(evt, d) {
+      d3.select(this).attr('opacity', 1).attr('stroke-width', d.width + 2);
+      const isConsecutive = (d.target.index - d.source.index) === 1;
+      const pattern = isConsecutive ? 'Consecutive months' : `Skipped ${d.target.index - d.source.index - 1} month(s)`;
+      showTooltip(evt, `
+        <span class="tt-count">${d.value}</span>
+        <span class="tt-label">${d.source.name} → ${d.target.name}</span>
+        <div class="tt-detail">${d.source.date} → ${d.target.date} · ${pattern}</div>
+      `);
+    })
+    .on('mousemove', function(evt) {
+      const rect = chartArea.getBoundingClientRect();
+      let x = evt.clientX - rect.left + 16;
+      let y = evt.clientY - rect.top - 20;
+      if (x + 260 > rect.width) x = x - 280;
+      tooltip.style.left = x + 'px';
+      tooltip.style.top = y + 'px';
+    })
+    .on('mouseleave', function() {
+      d3.select(this).attr('opacity', 0.75).attr('stroke-width', d => Math.max(2, d.width));
+      hideTooltip();
+    });
+
+  // Nodes
+  const nodeGroup = svg.append('g').attr('class', 'nodes');
+  nodeGroup.selectAll('rect')
+    .data(graph.nodes)
+    .join('rect')
+    .attr('x', d => d.x0)
+    .attr('y', d => d.y0)
+    .attr('width', d => d.x1 - d.x0)
+    .attr('height', d => d.y1 - d.y0)
+    .attr('fill', d => d.color)
+    .attr('rx', 4)
+    .attr('opacity', 0.9)
+    .on('mouseenter', function(evt, d) {
+      const outgoing = graph.links.filter(l => l.source.index === d.index);
+      const incoming = graph.links.filter(l => l.target.index === d.index);
+      const outTotal = outgoing.reduce((s, l) => s + l.value, 0);
+      const inTotal = incoming.reduce((s, l) => s + l.value, 0);
+
+      let detail = '';
+      if (outTotal > 0) detail += `<div class="tt-detail">${outTotal} patients moved to a later clinic</div>`;
+      if (inTotal > 0) detail += `<div class="tt-detail">${inTotal} patients arrived from an earlier clinic</div>`;
+
+      showTooltip(evt, `
+        <span class="tt-count">${d.patients}</span>
+        <span class="tt-label">${d.name} <span style="color:#8c9aab;font-weight:400">(${d.date})</span></span>
+        <div class="tt-detail">Unique patients at this clinic</div>
+        ${detail}
+      `);
+    })
+    .on('mousemove', function(evt) {
+      const rect = chartArea.getBoundingClientRect();
+      let x = evt.clientX - rect.left + 16;
+      let y = evt.clientY - rect.top - 20;
+      if (x + 260 > rect.width) x = x - 280;
+      tooltip.style.left = x + 'px';
+      tooltip.style.top = y + 'px';
+    })
+    .on('mouseleave', function() {
+      hideTooltip();
+    });
+
+  // Labels
+  graph.nodes.forEach(d => {
+    const isLeft = d.index < 3;
+    const labelX = isLeft ? d.x0 - 14 : d.x1 + 14;
+    const anchor = isLeft ? 'end' : 'start';
+    const cy = (d.y0 + d.y1) / 2;
+
+    svg.append('text')
+      .attr('class', 'node-count')
+      .attr('x', labelX)
+      .attr('y', cy - 14)
+      .attr('text-anchor', anchor)
+      .text(d.patients + ' patients');
+
+    svg.append('text')
+      .attr('class', 'node-label')
+      .attr('x', labelX)
+      .attr('y', cy + 4)
+      .attr('text-anchor', anchor)
+      .text(d.name);
+
+    svg.append('text')
+      .attr('class', 'node-sublabel')
+      .attr('x', labelX)
+      .attr('y', cy + 20)
+      .attr('text-anchor', anchor)
+      .text(d.date);
+  });
+
+  // Legend
+  const legendEl = document.getElementById('legend');
+  const consecutiveCount = flows.filter(f => f.target - f.source === 1).reduce((s, f) => s + f.value, 0);
+  const skipCount = flows.filter(f => f.target - f.source > 1).reduce((s, f) => s + f.value, 0);
+
+  legendEl.innerHTML = `
+    <div class="legend-item">
+      <div class="legend-swatch" style="background:rgba(45,122,101,0.4)"></div>
+      Consecutive-month transitions (${consecutiveCount} patients, 91%)
+    </div>
+    <div class="legend-item">
+      <div class="legend-swatch" style="background:rgba(45,122,101,0.15)"></div>
+      Non-consecutive transitions (${skipCount} patients, 9%)
+    </div>
+  `;
+
+})();
+</script>
+
+</body>
+</html>
